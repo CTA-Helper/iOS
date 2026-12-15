@@ -1,4 +1,5 @@
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /// The settings sheet: the correction preferences, the imported cycle, and the About screen.
@@ -18,23 +19,39 @@ struct SettingsScreen {
   private var sheetNavigationBar: XCUIElement { app.navigationBar(of: landing) }
 
   /// Whether the sheet has gone, giving the dismissal it may still be animating time to finish.
-  private var hasLeft: Bool {
-    !landing.exists || landing.waitForNonExistence(timeout: ScaledTimeouts.short)
+  private func hasLeft() async -> Bool {
+    await landing.waitUntilGone(timeout: ScaledTimeouts.short)
   }
 
   @discardableResult
-  func assertIsShowing() -> Self {
-    landing.assertExists("Settings did not appear")
+  func assertIsShowing() async -> Self {
+    await landing.assertExists("Settings did not appear")
     return self
   }
 
+  /**
+   Choose a rounding convention, and prove the picker took it.
+
+   The menu closes on the tap whether or not the choice registered, and the sheet is usually
+   dismissed straight after; reading the picker's selection back is what turns a choice that did
+   not stick into a failure here rather than two identical minimums on the fix list.
+   */
   @discardableResult
-  func selectRounding(_ rounding: Rounding) -> Self {
-    let option = app.descendant(id: "roundingOption-\(rounding.rawValue)")
-    app.descendant(id: "roundingPicker")
+  func selectRounding(_ rounding: Rounding) async throws -> Self {
+    let picker = await app.descendant(id: "roundingPicker")
       .assertExists("No rounding picker in Settings")
-      .tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
-    option.assertExists("\(rounding.rawValue) is not offered").tap()
+    let option = app.descendant(id: "roundingOption-\(rounding.rawValue)")
+    await picker.tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
+    let name = await option.assertExists("\(rounding.rawValue) is not offered").label
+    option.tap()
+
+    let tookIt = await picker.waitFor(
+      NSPredicate(format: "value == %@ OR label CONTAINS %@", name, name)
+    )
+    try #require(
+      tookIt,
+      "Choosing \(rounding.rawValue) left the rounding picker reading “\(picker.label)”"
+    )
     return self
   }
 
@@ -48,14 +65,15 @@ struct SettingsScreen {
    than a puzzle three screens later.
    */
   @discardableResult
-  func toggleExtrapolation() -> Self {
-    let toggle = app.switches["extrapolateToggle"]
+  func toggleExtrapolation() async throws -> Self {
+    let toggle = await app.switches["extrapolateToggle"]
       .assertExists("No extrapolation toggle in Settings")
     let before = toggle.value as? String
 
     toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-    XCTAssertTrue(
-      toggle.waitFor(NSPredicate(format: "value != %@", before ?? "")),
+    let flipped = await toggle.waitFor(NSPredicate(format: "value != %@", before ?? ""))
+    try #require(
+      flipped,
       "Tapping the extrapolation toggle left it \(before ?? "unset")"
     )
     return self
@@ -63,16 +81,18 @@ struct SettingsScreen {
 
   /// The AIRAC cycle the imported nav data came from, as the row reports it.
   @discardableResult
-  func assertReportsCycle(_ airacCycle: String) -> Self {
-    let row = app.descendant(id: "airacCycle").assertExists("Settings names no imported cycle")
-    XCTAssertEqual(row.value as? String, airacCycle, "Settings reports another cycle")
+  func assertReportsCycle(_ airacCycle: String) async throws -> Self {
+    let row = await app.descendant(id: "airacCycle").assertExists(
+      "Settings names no imported cycle"
+    )
+    try #require(row.value as? String == airacCycle, "Settings reports another cycle")
     return self
   }
 
   /// Settings goes on saying the data is out of date, which is what a deferred update leaves.
   @discardableResult
-  func assertReportsAnExpiredCycle() -> Self {
-    app.descendant(id: "cycleExpired")
+  func assertReportsAnExpiredCycle() async -> Self {
+    await app.descendant(id: "cycleExpired")
       .assertExists("Settings does not say the imported cycle has expired")
     return self
   }
@@ -84,11 +104,11 @@ struct SettingsScreen {
    preferences, the imported cycle, and what the downloaded charts occupy all sit above it — so
    the link is routinely below the fold and a tap aimed at where it used to be lands on nothing.
    */
-  func openAbout() -> AboutScreen {
+  func openAbout() async -> AboutScreen {
     let about = AboutScreen(app: app)
     let link = app.descendant(id: "aboutLink")
-    app.scrollToElement(link, direction: .up, maxSwipes: Self.maximumScrolls)
-    link
+    await app.scrollToElement(link, direction: .up, maxSwipes: Self.maximumScrolls)
+    await link
       .assertExists("No way through to About")
       .tap(untilExists: about.landing, using: XCUIElement.TapStrategy.escalating)
     return about
@@ -106,18 +126,18 @@ struct SettingsScreen {
    that is still inside it.
    */
   @discardableResult
-  func close() -> AirportListScreen {
-    let sheet = landing.assertExists("Settings is not showing to be closed").frame
+  func close() async -> AirportListScreen {
+    let sheet = await landing.assertExists("Settings is not showing to be closed").frame
     let behindTheSheet = pointBehind(sheet)
 
     for _ in 1...Self.maximumCloseAttempts {
-      pullDown()
-      if hasLeft { break }
+      await pullDown()
+      if await hasLeft() { break }
       behindTheSheet?.tap()
-      if hasLeft { break }
+      if await hasLeft() { break }
     }
 
-    landing.assertHidden("Settings stayed up after being pulled down")
+    await landing.assertHidden("Settings stayed up after being pulled down")
     return AirportListScreen(app: app)
   }
 
@@ -130,8 +150,8 @@ struct SettingsScreen {
    edge instead — slides back from rather than dismissing. A drag to the bottom edge clears the
    threshold whatever the bar's height.
    */
-  private func pullDown() {
-    sheetNavigationBar
+  private func pullDown() async {
+    await sheetNavigationBar
       .assertExists("Settings has no navigation bar to drag")
       .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       .press(
@@ -170,10 +190,10 @@ struct AboutScreen {
   var landing: XCUIElement { app.descendant(id: "aboutScreen") }
 
   @discardableResult
-  func assertNamesItsVersion() -> Self {
-    landing.assertExists("About screen did not appear")
-    let version = app.descendant(id: "appVersion").assertExists("About names no version")
-    XCTAssertFalse(version.label.isEmpty, "About shows an empty version")
+  func assertNamesItsVersion() async throws -> Self {
+    await landing.assertExists("About screen did not appear")
+    let version = await app.descendant(id: "appVersion").assertExists("About names no version")
+    try #require(!version.label.isEmpty, "About shows an empty version")
     return self
   }
 
@@ -187,8 +207,8 @@ struct AboutScreen {
    so the drag starts inside the sheet rather than on the pane behind it.
    */
   @discardableResult
-  func goBack() -> SettingsScreen {
-    let bounds = landing.assertExists("About is not showing to leave").frame
+  func goBack() async -> SettingsScreen {
+    let bounds = await landing.assertExists("About is not showing to leave").frame
     let origin = app.coordinate(withNormalizedOffset: .zero)
     origin
       .withOffset(CGVector(dx: bounds.minX + 2, dy: bounds.midY))
@@ -198,7 +218,7 @@ struct AboutScreen {
       )
 
     let settings = SettingsScreen(app: app)
-    settings.landing.assertExists("Settings did not come back after leaving About")
+    await settings.landing.assertExists("Settings did not come back after leaving About")
     return settings
   }
 }

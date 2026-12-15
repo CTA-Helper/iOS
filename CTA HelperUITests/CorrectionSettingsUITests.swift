@@ -1,4 +1,4 @@
-import XCTest
+import Testing
 
 /**
  The preferences that decide what the correction comes to, driven the only way that proves they
@@ -8,7 +8,8 @@ import XCTest
  but never read, or read from a stale copy, would be invisible on the settings screen and wrong
  only on the plate.
  */
-nonisolated final class CorrectionSettingsUITests: XCTestCase {
+@MainActor
+struct `Correction settings` {
   /**
    The DA/MDA the seeded approach is corrected from.
 
@@ -19,24 +20,20 @@ nonisolated final class CorrectionSettingsUITests: XCTestCase {
    */
   private static let enteredMinimumsFt = "4000"
 
-  override func setUpWithError() throws {
-    continueAfterFailure = false
-  }
-
   /// The final segment is never rounded down, but how far up it goes is the pilot's to choose.
-  @MainActor
-  func testRoundingConventionChangesTheCorrectedMinimums() throws {
-    let airports = launchSeededApp()
+  @Test
+  func `changes the corrected minimums with the rounding convention`() async throws {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
 
-    airports.openSettings().selectRounding(.nearestHundred).close()
-    let toNearestHundred = correctedMinimums(from: airports)
+    try await airports.openSettings().selectRounding(.nearestHundred).close()
+    let toNearestHundred = try await correctedMinimums(from: airports)
 
-    airports.openSettings().selectRounding(.roundUp).close()
-    let roundedUp = correctedMinimums(from: airports)
+    try await airports.openSettings().selectRounding(.roundUp).close()
+    let roundedUp = try await correctedMinimums(from: airports)
 
-    XCTAssertNotEqual(
-      toNearestHundred,
-      roundedUp,
+    try #require(
+      toNearestHundred != roundedUp,
       "Rounding always up gave the same DA/MDA as rounding to the nearest 100 ft"
     )
   }
@@ -51,18 +48,26 @@ nonisolated final class CorrectionSettingsUITests: XCTestCase {
    nothing. The Individual Segments Method gives the initial segment its own reference of
    9,400 ft, 6,194 ft up, and only there does the ceiling bind.
    */
-  @MainActor
-  func testExtrapolationChangesACorrectionAboveTheTable() throws {
-    let airports = launchSeededApp()
+  @Test
+  func `changes a correction above the table with extrapolation`() async throws {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
 
-    let capped = correctedAltitude(of: "CHARL", from: airports, method: .individualSegments)
+    let capped = try await correctedAltitude(
+      of: "CHARL",
+      from: airports,
+      method: .individualSegments
+    )
 
-    airports.openSettings().toggleExtrapolation().close()
-    let extrapolated = correctedAltitude(of: "CHARL", from: airports, method: .individualSegments)
+    try await airports.openSettings().toggleExtrapolation().close()
+    let extrapolated = try await correctedAltitude(
+      of: "CHARL",
+      from: airports,
+      method: .individualSegments
+    )
 
-    XCTAssertNotEqual(
-      capped,
-      extrapolated,
+    try #require(
+      capped != extrapolated,
       "Extrapolating above the table left CHARL’s correction at its capped value"
     )
   }
@@ -72,72 +77,71 @@ nonisolated final class CorrectionSettingsUITests: XCTestCase {
    so correcting individual segments leaves the missed approach holding altitude as published —
    where correcting all segments carries it down to the holding fix.
    */
-  @MainActor
-  func testCorrectionMethodDecidesWhichSegmentsAreCorrected() throws {
-    let fixes = launchSeededApp()
+  @Test
+  func `lets the correction method decide which segments are corrected`() async throws {
+    defer { terminateApp() }
+    let fixes = await launchSeededApp()
       .openAirport("KMSO")
       .openApproach("R12-Y")
       .reportColdTemperature()
 
     // SUPPY is the FAF, in the intermediate segment the restriction does mark. It is the control:
     // a corrector that simply stopped correcting would move JENKI too, and prove nothing.
-    fixes.selectCorrectionMethod(.allSegments)
-    let (missed, marked) = (fixes.reading(of: "JENKI"), fixes.reading(of: "SUPPY"))
+    await fixes.selectCorrectionMethod(.allSegments)
+    let missed = await fixes.reading(of: "JENKI")
+    let marked = await fixes.reading(of: "SUPPY")
 
-    fixes.selectCorrectionMethod(.individualSegments)
-    XCTAssertNotEqual(
-      missed,
-      fixes.reading(of: "JENKI"),
+    await fixes.selectCorrectionMethod(.individualSegments)
+    let missedNow = await fixes.reading(of: "JENKI")
+    try #require(
+      missed != missedNow,
       "Correcting individual segments still corrected the missed approach"
     )
-    XCTAssertEqual(
-      marked,
-      fixes.reading(of: "SUPPY"),
+    let markedNow = await fixes.reading(of: "SUPPY")
+    try #require(
+      marked == markedNow,
       "Correcting individual segments changed a segment the restriction marks"
     )
-    fixes.assertExplains(.missed)
+    await fixes.assertExplains(.missed)
   }
 
   /// The advisory-use disclaimer and the build the pilot is flying are both reachable.
-  @MainActor
-  func testAboutNamesTheAppVersion() throws {
-    let settings = launchSeededApp().openSettings().assertIsShowing()
+  @Test
+  func `names the app version in About`() async throws {
+    defer { terminateApp() }
+    let settings = await launchSeededApp().openSettings().assertIsShowing()
 
-    settings.openAbout().assertNamesItsVersion().goBack().close()
+    try await settings.openAbout().assertNamesItsVersion().goBack().close()
   }
 
   /// Correct the seeded approach with the settings as they stand, and report the DA/MDA it gives.
-  @MainActor
-  private func correctedMinimums(from airports: AirportListScreen) -> String {
-    let fixes = openSeededApproach(from: airports)
-    fixes.enterMinimums(Self.enteredMinimumsFt)
-    let corrected = fixes.correctedMinimumsLabel
-    leave(fixes)
+  private func correctedMinimums(from airports: AirportListScreen) async throws -> String {
+    let fixes = await openSeededApproach(from: airports)
+    try await fixes.enterMinimums(Self.enteredMinimumsFt)
+    let corrected = await fixes.correctedMinimumsLabel
+    await leave(fixes)
     return corrected
   }
 
   /// Correct the seeded approach under a given method, and report what a fix's row reads out.
-  @MainActor
   private func correctedAltitude(
     of identifier: String,
     from airports: AirportListScreen,
     method: FixListScreen.Method
-  ) -> String {
-    let fixes = openSeededApproach(from: airports)
-    fixes.selectCorrectionMethod(method)
-    let altitude = fixes.reading(of: identifier)
-    leave(fixes)
+  ) async throws -> String {
+    let fixes = await openSeededApproach(from: airports)
+    await fixes.selectCorrectionMethod(method)
+    let altitude = await fixes.reading(of: identifier)
+    await leave(fixes)
     return altitude
   }
 
-  @MainActor
-  private func openSeededApproach(from airports: AirportListScreen) -> FixListScreen {
-    airports.openAirport("KMSO").openApproach("R12-Y").reportColdTemperature()
+  private func openSeededApproach(from airports: AirportListScreen) async -> FixListScreen {
+    await airports.openAirport("KMSO").openApproach("R12-Y").reportColdTemperature()
   }
 
   /// Unwind to the airport picker, which is where Settings is reached from.
-  @MainActor
-  private func leave(_ fixes: FixListScreen) {
-    fixes.goBack().goBack()
+  private func leave(_ fixes: FixListScreen) async {
+    await fixes.goBack().goBack()
   }
 }

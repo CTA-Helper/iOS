@@ -1,4 +1,4 @@
-import XCTest
+import Testing
 
 /**
  The four ways an approach plate is reached: the airports the pilot has starred, the ones they
@@ -7,28 +7,27 @@ import XCTest
  Each tab sources its airports differently, and only the list that results is the pilot's way
  in — so each is driven to the point of opening an airport rather than merely rendering one.
  */
-nonisolated final class AirportPickerUITests: XCTestCase {
-  override func setUpWithError() throws {
-    continueAfterFailure = false
-  }
-
+@MainActor
+struct `Airport picker` {
   /// Search reaches an airport that was never starred — the only way to a cold field far away.
-  @MainActor
-  func testSearchesForAnAirportByIdentifier() throws {
-    let airports = launchSeededApp()
+  @Test
+  func `searches for an airport by identifier`() async {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
       .selectTab(.search)
       .search(for: "KSFO")
 
-    airports.assertListsAirport("KSFO")
-    airports.assertDoesNotListAirport("KMSO")
+    await airports.assertListsAirport("KSFO")
+    await airports.assertDoesNotListAirport("KMSO")
 
-    airports.openAirport("KSFO")
+    await airports.openAirport("KSFO")
   }
 
   /// A query too short to search on leaves the prompt standing rather than listing everything.
-  @MainActor
-  func testWaitsForEnoughOfAQueryToSearchOn() throws {
-    launchSeededApp()
+  @Test
+  func `waits for enough of a query to search on`() async {
+    defer { terminateApp() }
+    await launchSeededApp()
       .selectTab(.search)
       .search(for: "K")
       .assertDoesNotListAirport("KSFO")
@@ -36,53 +35,57 @@ nonisolated final class AirportPickerUITests: XCTestCase {
   }
 
   /// Opening an airport files it under Recents, which is what makes the tab worth having.
-  @MainActor
-  func testRecordsAnOpenedAirportAsRecent() throws {
-    let airports = launchSeededApp()
+  @Test
+  func `records an opened airport as recent`() async {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
 
-    airports.selectTab(.recents).assertDoesNotListAirport("KMSO")
+    await airports.selectTab(.recents).assertDoesNotListAirport("KMSO")
 
-    airports.selectTab(.favorites).openAirport("KMSO").goBack()
+    await airports.selectTab(.favorites).openAirport("KMSO").goBack()
 
-    airports.selectTab(.recents).assertListsAirport("KMSO").openAirport("KMSO")
+    await airports.selectTab(.recents).assertListsAirport("KMSO").openAirport("KMSO")
   }
 
   /// Starring an airport puts it on the Favorites tab, and clearing the star takes it off again.
-  @MainActor
-  func testFavoritingAnAirportAddsItToFavorites() throws {
-    let airports = launchSeededApp()
+  @Test
+  func `adds a favorited airport to favorites`() async {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
 
-    airports.selectTab(.favorites).assertDoesNotListAirport("KSFO")
+    await airports.selectTab(.favorites).assertDoesNotListAirport("KSFO")
 
-    airports
+    await airports
       .selectTab(.search)
       .search(for: "KSFO")
       .assertListsAirport("KSFO")
       .toggleFavorite("KSFO")
 
-    airports.selectTab(.favorites).assertListsAirport("KSFO").toggleFavorite("KSFO")
+    await airports.selectTab(.favorites).assertListsAirport("KSFO").toggleFavorite("KSFO")
 
-    airports.selectTab(.search).selectTab(.favorites).assertDoesNotListAirport("KSFO")
+    await airports.selectTab(.search).selectTab(.favorites).assertDoesNotListAirport("KSFO")
   }
 
   /**
    With location authorized, Nearest lists the field the device is beside and leaves out the one
    700 NM away.
    */
-  @MainActor
-  func testListsTheAirportsAroundTheDevice() throws {
-    let airports = launchSeededApp(LaunchArgument.authorizedLocation).selectTab(.nearest)
+  @Test
+  func `lists the airports around the device`() async {
+    defer { terminateApp() }
+    let airports = await launchSeededApp(LaunchArgument.authorizedLocation).selectTab(.nearest)
 
-    airports.assertListsAirport("KMSO")
-    airports.assertDoesNotListAirport("KSFO")
+    await airports.assertListsAirport("KMSO")
+    await airports.assertDoesNotListAirport("KSFO")
 
-    airports.openAirport("KMSO")
+    await airports.openAirport("KMSO")
   }
 
   /// Refused location, the tab says why it is empty rather than reading as an airport-free world.
-  @MainActor
-  func testExplainsAnEmptyNearestTabWithoutLocation() throws {
-    launchSeededApp(LaunchArgument.deniedLocation)
+  @Test
+  func `explains an empty nearest tab without location`() async {
+    defer { terminateApp() }
+    await launchSeededApp(LaunchArgument.deniedLocation)
       .selectTab(.nearest)
       .assertExplainsLocationIsOff()
   }

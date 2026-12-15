@@ -1,4 +1,6 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUIPromoKit
 
 /**
@@ -12,7 +14,9 @@ import XCUIPromoKit
  fixes appear, and opens the plate with them beside it. The plate is fetched off camera first, so
  the recording never shows it loading.
  */
-nonisolated final class PreviewRecording: XCTestCase {
+@MainActor
+@Suite("Preview recording")
+struct PreviewRecording {
   /// How long before an action first changes the screen the take keeps of it.
   private static let tapLanding: TimeInterval = 0.3
 
@@ -45,34 +49,39 @@ nonisolated final class PreviewRecording: XCTestCase {
   private static let plateSettle: TimeInterval = 1.5
   private static let plateSeconds: TimeInterval = 4
 
-  override func setUpWithError() throws {
-    continueAfterFailure = false
+  init() throws {
+    if ProcessInfo.processInfo.environment[PromoTake.markerDirectoryVariable] == nil {
+      try Test.cancel("Only `promokit record` films the App Store preview.")
+    }
   }
 
-  @MainActor
-  func testRecordPreview() throws {
-    let airports = launchSeededApp()
+  @Test("records the preview")
+  func recordsThePreview() async throws {
+    defer { terminateApp() }
+    let airports = await launchSeededApp()
     let take = try PromoTake(app: airports.app, tapLanding: Self.tapLanding)
-    setUpOpeningShot(from: airports)
+    await setUpOpeningShot(from: airports)
     try take.startRolling()
 
     let app = airports.app
     let fixes = FixListScreen(app: app)
-    take.scene("airports") { take.hold(Self.openingSeconds) }
-    take.scene("approach") {
-      take.tap(airports.airportRow("KMSO"), settle: Self.passingSettle)
-      take.tap(ApproachListScreen(app: app).approachRow("R12-Y"), settle: Self.pushSettle)
-      fixes.assertNoCorrectionNecessary()
+    await take.scene("airports") { await take.hold(Self.openingSeconds) }
+    await take.scene("approach") {
+      await take.tap(airports.airportRow("KMSO"), settle: Self.passingSettle)
+      await take.tap(ApproachListScreen(app: app).approachRow("R12-Y"), settle: Self.pushSettle)
+      await fixes.assertNoCorrectionNecessary()
     }
-    take.scene("cold") { drag(fixes.temperatureSlider, to: Self.coldPosition, in: take) }
-    take.scene("corrected") {
-      fixes.assertCorrectsCodedFixes()
-      take.hold(Self.correctedSeconds)
+    await take.scene("cold") {
+      await drag(fixes.temperatureSlider, to: Self.coldPosition, in: take)
     }
-    take.scene("plate") {
-      take.tap(fixes.chartButton, settle: Self.plateSettle)
-      ChartScreen(app: app).assertIsShowing()
-      take.hold(Self.plateSeconds)
+    try await take.scene("corrected") {
+      try await fixes.assertCorrectsCodedFixes()
+      await take.hold(Self.correctedSeconds)
+    }
+    await take.scene("plate") {
+      await take.tap(fixes.chartButton, settle: Self.plateSettle)
+      await ChartScreen(app: app).assertIsShowing()
+      await take.hold(Self.plateSeconds)
     }
 
     try take.finish()
@@ -82,9 +91,8 @@ nonisolated final class PreviewRecording: XCTestCase {
    Fetch the plate, star KSFO beside the seeded KMSO, and come back to the favorites with the
    approach left warmer than the restriction — all off camera.
    */
-  @MainActor
-  private func setUpOpeningShot(from airports: AirportListScreen) {
-    airports
+  private func setUpOpeningShot(from airports: AirportListScreen) async {
+    await airports
       .openAirport("KMSO")
       .openApproach("R12-Y")
       .reportColdTemperature()
@@ -93,10 +101,10 @@ nonisolated final class PreviewRecording: XCTestCase {
       .goBack()
       .reportTemperature(atNormalizedPosition: Self.warmPosition)
       .assertNoCorrectionNecessary()
-    airports.app.popNavigationStack(in: .leading)
-    airports.app.popNavigationStack(in: .leading)
+    await airports.app.popNavigationStack(in: .leading)
+    await airports.app.popNavigationStack(in: .leading)
 
-    airports
+    await airports
       .selectTab(.search)
       .search(for: "KSFO")
       .assertListsAirport("KSFO")
@@ -111,9 +119,8 @@ nonisolated final class PreviewRecording: XCTestCase {
    Drag `slider`'s thumb from wherever it sits to `position`, slowly enough that every row it
    corrects can be seen climbing.
    */
-  @MainActor
-  private func drag(_ slider: XCUIElement, to position: CGFloat, in take: PromoTake) {
-    take.drag(
+  private func drag(_ slider: XCUIElement, to position: CGFloat, in take: PromoTake) async {
+    await take.drag(
       slider,
       from: thumb(of: slider, at: slider.normalizedSliderPosition),
       to: thumb(of: slider, at: position),
@@ -125,7 +132,6 @@ nonisolated final class PreviewRecording: XCTestCase {
   }
 
   /// Where the thumb of `slider` sits at `position` of its range, as an offset within it.
-  @MainActor
   private func thumb(of slider: XCUIElement, at position: CGFloat) -> CGVector {
     let width = slider.frame.width
     let x = (Self.thumbRadius + position * (width - 2 * Self.thumbRadius)) / width

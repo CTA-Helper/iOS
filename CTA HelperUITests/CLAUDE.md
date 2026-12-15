@@ -2,14 +2,18 @@
 
 ## XCUITestKit
 
-The target links [XCUITestKit][kit] (pinned to `1.0.0`). Reach for it before
+The target links [XCUITestKit][kit] (`2.0.0`; Swift Testing, no XCTest). Reach for it before
 hand-rolling a wait, a tap or a scroll:
 
 [kit]: https://github.com/RISCfuture/XCUITestKit
 
 - `assertExists` / `assertHidden` / `assertNeverAppears` instead of
-  `XCTAssertTrue(x.waitForExistence(timeout:))`. They name the element and the
-  timeout themselves, so the message argument only adds what they can't know.
+  `x.waitForExistence(timeout:)`. They name the element and the timeout
+  themselves, so the message argument only adds what they can't know.
+- Every helper that waits is `async` and suspends while it waits, so `await` it.
+  Xcode 27.3's XCUIAutomation waits return `false` once an async test has gone
+  about twenty seconds without suspending; don't call the raw
+  `waitForExistence` or `waitForNonExistence` from a test.
 - `descendant(id:)` instead of `descendants(matching: .any).matching(identifier:)`.
 - `tap()` is enough for a control in a bar. `forceTap()` exists for a Liquid
   Glass bar that reports a control as not hittable and swallows a plain tap,
@@ -24,13 +28,18 @@ hand-rolling a wait, a tap or a scroll:
   it lands.
 - `clearAndType(_:app:doneButtonIdentifier:)` for the minimums field — it asserts
   the keyboard surfaced, and reads the value back.
-- Prefer the synchronous helpers. `tapStable`, `tap(untilExists:maxAttempts:)`
-  and `Retry.untilVerified` are `async` and would make every screen method and
-  test `async` to reach them.
 
 `ScaledTimeouts` reads `XCUITEST_TIMEOUT_MULTIPLIER` and defaults to 1. The
 `UI Tests` and `Promo` test plans both set it to 3, which is what gives a
 hosted CI runner — several times slower than local hardware — room to finish.
+
+## One test at a time
+
+Every suite launches the same `XCUIApplication` (`Support/AppLaunch.swift`), so
+the target runs serially: leave "Execute in parallel" off in the `UI Tests` and
+`Promo` plans, and don't pass `-parallel-testing-enabled YES`. With it on, Swift
+Testing interleaves the main-actor tests at every `await`, each relaunching the
+app the others are driving, and nothing diagnoses it.
 
 ## Launch arguments
 
@@ -62,7 +71,7 @@ arguments as app settings. `Support/AppLaunch.swift` names them.
 - That observation reports −5 °C, which `FixListView` auto-fills as the reported
   temperature. It sits above KMSO's −11 °C restriction, so nothing is corrected
   until a test reports something colder — which is what
-  `testCorrectsAnApproachFromTheAirportList` asserts against, and what draws the
+  the `Approach correction flow` suite's `corrects an approach from the airport list` asserts against, and what draws the
   airport list's badge in the state the marketing screenshots show. Move it
   below the restriction and both stop holding.
 - `-uiTestWeatherCold` serves −31 °C instead, for a capture that has to land on
@@ -130,12 +139,15 @@ control back:
 - `toggleExtrapolation` checks the switch's `value` flipped. A `Toggle` in a
   `Form` publishes the whole row, so a centre tap lands on the label; the switch
   is at the trailing edge.
+- `selectRounding` checks the rounding picker reads the chosen convention. The
+  menu closes on the tap whether or not the choice registered, and the sheet is
+  dismissed straight after.
 - `selectTransition` checks the picker moved, and matches its options as
   `app.buttons`. A collapsed menu picker carries the selected name as its own
   label, so an `.any` match resolves to the picker before the menu has opened.
 - `AboutScreen.goBack` checks Settings came back.
 
-This is also why `testExtrapolationChangesACorrectionAboveTheTable` was
+This is also why `Correction settings`' `changes a correction above the table with extrapolation` was
 unfixable for so long: the toggle never moved, so it compared a value with
 itself and blamed the correction engine.
 
@@ -143,7 +155,7 @@ itself and blamed the correction engine.
 
 - Don't assert a rounding convention changes a correction without checking the
   raw value isn't a multiple of 100 — both conventions agree there.
-  `CorrectionSettingsUITests` enters 4,000 ft for that reason.
+  `Correction settings` enters 4,000 ft for that reason.
 - Don't reach for `clearAndType` in `assertRetypingReplacesMinimums`. It clears
   the field first, which is the behaviour that test exists to prove, so it would
   pass whatever the field did.
@@ -151,7 +163,7 @@ itself and blamed the correction engine.
   `fixAltitude-<id>` no longer exists and counting the texts under a row cannot
   say whether it was corrected. `FixListScreen.reading(of:)` takes the row's
   accessibility `value`, and a correction is proved by that reading moving —
-  `testCorrectionMethodDecidesWhichSegmentsAreCorrected` compares JENKI across
+  `lets the correction method decide which segments are corrected` compares JENKI across
   the two methods with SUPPY, in a segment the restriction marks, as the control
   that fails if the corrector merely stopped correcting. What was published and
   what was added are `AXCustomContent`, which XCUITest does not expose.
@@ -161,13 +173,13 @@ itself and blamed the correction engine.
 
 ## Screenshots
 
-`StoreScreenshots` captures the stills `promo/storyboard.json` captions as App
+`Store screenshots` captures the stills `promo/storyboard.json` captions as App
 Store screenshots, off the same seeded store the flow tests use. Under
 XCUIPromoKit's `promokit stills`, which `bundle exec fastlane screenshots` runs
 through the `Promo` plan on the iPhone 18 Pro Max, the 13" iPad and iPhone Duo,
-`capture(_:)` writes each with `PromoStill`; anywhere else the test skips. The
-`UI Tests` plan CI runs skips it as well. The storyboard sets the order on the
-product page, and `promo/creative/` and the site's `SITE_SCREENS` name stills
+`capture(_:)` writes each with `PromoStill`; anywhere else the suite is
+cancelled in its `init()` before the app launches, which reports as skipped. The
+storyboard sets the order on the product page, and `promo/creative/` and the site's `SITE_SCREENS` name stills
 by the same ids, so renaming a shot means renaming it there too.
 
 - It asserts only to synchronise a capture with the screen it means to
@@ -190,12 +202,13 @@ by the same ids, so renaming a shot means renaming it there too.
 
 ## App preview
 
-`PreviewRecording` plays the App Store preview's take while XCUIPromoKit's
+`Preview recording` plays the App Store preview's take while XCUIPromoKit's
 `promokit record cold-approach` films the simulator; `bundle exec fastlane
 preview` records, renders and checks it. `promo/storyboard.json` cuts the
 scenes the take files with `PromoTake`, and outside `promokit record` the test
-skips. The `UI Tests` plan skips it, and the `Promo` plan selects it beside
-`StoreScreenshots`.
+is cancelled in its `init()` before the app launches, which reports as skipped.
+`promokit` selects it with `-only-testing`; the plans carry no test selection,
+because plan-level identifiers do not resolve Swift Testing suites.
 
 - It deliberately holds where every other test races: the holds are what a
   viewer reads. Don't reuse them in a flow test.

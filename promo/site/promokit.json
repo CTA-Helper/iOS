@@ -8,7 +8,7 @@
     "css": "../brand.css"
   },
   "stills": {
-    "test": "CTA HelperUITests/StoreScreenshots/testCaptureStills",
+    "test": "CTA HelperUITests/StoreScreenshots/capturesTheStills()",
     "devices": [
       "iPhone 18 Pro Max"
     ],

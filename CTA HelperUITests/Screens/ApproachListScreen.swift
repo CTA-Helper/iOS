@@ -1,4 +1,5 @@
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /// The airport's approaches, pushed alongside the airport list in the leading pane.
@@ -19,26 +20,26 @@ struct ApproachListScreen {
   }
 
   @discardableResult
-  func openApproach(_ identifier: String) -> FixListScreen {
-    approachRow(identifier)
+  func openApproach(_ identifier: String) async -> FixListScreen {
+    await approachRow(identifier)
       .assertExists("Approach \(identifier) not found")
       .tap()
     return FixListScreen(app: app)
   }
 
   @discardableResult
-  func assertListsApproach(_ identifier: String) -> Self {
-    approachRow(identifier).assertExists("Approach \(identifier) is not listed")
+  func assertListsApproach(_ identifier: String) async -> Self {
+    await approachRow(identifier).assertExists("Approach \(identifier) is not listed")
     return self
   }
 
   /// Ask for every plate the airport publishes, and say yes to the confirmation.
   @discardableResult
-  func downloadCharts() -> Self {
-    app.descendant(id: "downloadChartsButton")
+  func downloadCharts() async -> Self {
+    await app.descendant(id: "downloadChartsButton")
       .assertExists("The approach list offers no way to download the charts")
       .tap()
-    app.descendant(id: "confirmDownloadCharts")
+    await app.descendant(id: "confirmDownloadCharts")
       .assertExists("The download was never offered for confirmation")
       .tap()
     return self
@@ -53,35 +54,33 @@ struct ApproachListScreen {
    appeared would not catch.
    */
   @discardableResult
-  func assertReportsWhatItFetched() -> Self {
+  func assertReportsWhatItFetched() async throws -> Self {
     let summary = app.alerts.firstMatch
-    summary.assertExists(
+    await summary.assertExists(
       "The download finished without saying what it fetched",
       timeout: ScaledTimeouts.slowElement
     )
-    XCTAssertFalse(
-      summary.waitForNonExistence(timeout: ScaledTimeouts.short),
-      "The summary left on its own before it could be read"
-    )
+    let leftOnItsOwn = await summary.waitUntilGone(timeout: ScaledTimeouts.short)
+    try #require(!leftOnItsOwn, "The summary left on its own before it could be read")
     summary.buttons["OK"].tap()
     return self
   }
 
   /// The download is not on offer, there being nothing left to fetch.
   @discardableResult
-  func assertChartsNeedNoDownload() -> Self {
-    let button = app.descendant(id: "downloadChartsButton")
+  func assertChartsNeedNoDownload() async throws -> Self {
+    let button = await app.descendant(id: "downloadChartsButton")
       .assertExists("The approach list dropped the download control altogether")
-    XCTAssertFalse(
-      button.isEnabled,
+    try #require(
+      !button.isEnabled,
       "The download is still offered with every plate already on the device"
     )
     return self
   }
 
   @discardableResult
-  func goBack() -> AirportListScreen {
-    app.popNavigationStack(in: .leading)
+  func goBack() async -> AirportListScreen {
+    await app.popNavigationStack(in: .leading)
     return AirportListScreen(app: app)
   }
 

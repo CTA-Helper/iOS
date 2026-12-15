@@ -1,4 +1,5 @@
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /// The corrected fixes, in the trailing pane.
@@ -35,8 +36,10 @@ struct FixListScreen {
    anywhere along the approach when it is read.
    */
   var correctedMinimumsLabel: String {
-    scroll(to: correctedMinimums, .up, describedAs: "Corrected minimums")
-    return correctedMinimums.label
+    get async {
+      await scroll(to: correctedMinimums, .up, describedAs: "Corrected minimums")
+      return correctedMinimums.label
+    }
   }
 
   /// The slider that reports the temperature, across −50…+10 °C.
@@ -53,8 +56,8 @@ struct FixListScreen {
 
   /// The screen the approach's name titles, once it has been pushed.
   @discardableResult
-  func assertIsShowing(_ approachName: String) -> Self {
-    app.navigationBars[approachName]
+  func assertIsShowing(_ approachName: String) async -> Self {
+    await app.navigationBars[approachName]
       .assertExists(
         "Fix list for \(approachName) did not appear",
         timeout: ScaledTimeouts.slowElement
@@ -63,8 +66,8 @@ struct FixListScreen {
   }
 
   /// Open the METAR the reported temperature was filled from.
-  func openWeather() -> WeatherScreen {
-    app.descendant(id: "weatherLink")
+  func openWeather() async -> WeatherScreen {
+    await app.descendant(id: "weatherLink")
       .assertExists("No link to the reporting station's METAR")
       .tap(
         untilExists: app.descendant(id: "weatherScreen"),
@@ -74,8 +77,8 @@ struct FixListScreen {
   }
 
   /// Open the approach plate, with the corrected altitudes laid over it.
-  func openChart() -> ChartScreen {
-    chartButton
+  func openChart() async -> ChartScreen {
+    await chartButton
       .assertExists("The fix list offers no way through to the approach plate")
       .tap(
         untilExists: app.descendant(id: "chartDisclaimer"),
@@ -85,42 +88,42 @@ struct FixListScreen {
   }
 
   /// What the chart button says it can do, which is not the same with and without a network.
-  func chartButtonLabel() -> String {
-    chartButton
+  func chartButtonLabel() async -> String {
+    await chartButton
       .assertExists("The fix list offers no way through to the approach plate")
       .label
   }
 
   @discardableResult
-  func goBack() -> ApproachListScreen {
+  func goBack() async -> ApproachListScreen {
     let approaches = ApproachListScreen(app: app)
     // On iPad the fix list is the trailing pane and the approaches are already beside it in the
     // leading one, so there is nothing to pop. Popping anyway unwinds the *leading* pane to the
     // airport picker and takes the approach list with it.
-    if !approaches.isShowing { app.popNavigationStack(in: .leading) }
+    if !approaches.isShowing { await app.popNavigationStack(in: .leading) }
     return approaches
   }
 
   /// Warmer than the airport's restriction, the fixes give way to a single note.
-  func assertNoCorrectionNecessary() {
-    assertIsShowing("RNAV (GPS) Y RWY 12")
-    notice.assertExists(
+  func assertNoCorrectionNecessary() async {
+    await assertIsShowing("RNAV (GPS) Y RWY 12")
+    await notice.assertExists(
       "No “No correction necessary” notice at a temperature above the restriction"
     )
-    fixRow("CHARL").assertNeverAppears("Fixes shown at a temperature above the restriction")
+    await fixRow("CHARL").assertNeverAppears("Fixes shown at a temperature above the restriction")
   }
 
   /// Drag the temperature slider well below the airport's restriction.
   @discardableResult
-  func reportColdTemperature() -> Self {
+  func reportColdTemperature() async -> Self {
     // 0.25 of the −50…+10 range is −35 °C.
-    reportTemperature(atNormalizedPosition: 0.25)
+    await reportTemperature(atNormalizedPosition: 0.25)
   }
 
   /// Drag the temperature slider to `position` of its −50…+10 °C range.
   @discardableResult
-  func reportTemperature(atNormalizedPosition position: CGFloat) -> Self {
-    temperatureSlider
+  func reportTemperature(atNormalizedPosition position: CGFloat) async -> Self {
+    await temperatureSlider
       .assertExists("Temperature slider not found")
       .adjust(toNormalizedSliderPosition: position)
     return self
@@ -133,14 +136,14 @@ struct FixListScreen {
    The initial segment opens on `CHARL`, the first of the approach's transitions by name, so
    that is the transition whose legs are on screen to check.
    */
-  func assertCorrectsCodedFixes() {
-    fixRow("CHARL").assertExists("Corrected fixes did not appear")
-    XCTAssertFalse(notice.exists, "Notice still shown below the restriction")
+  func assertCorrectsCodedFixes() async throws {
+    await fixRow("CHARL").assertExists("Corrected fixes did not appear")
+    try #require(!notice.exists, "Notice still shown below the restriction")
 
-    let flown = reading(of: "CHARL")
-    XCTAssertFalse(flown.isEmpty, "CHARL’s row reads out no altitude at all")
-    XCTAssertFalse(
-      flown.contains(Self.charlPublishedFt),
+    let flown = await reading(of: "CHARL")
+    try #require(!flown.isEmpty, "CHARL’s row reads out no altitude at all")
+    try #require(
+      !flown.contains(Self.charlPublishedFt),
       "CHARL still reads out its published altitude, so it was not corrected: \(flown)"
     )
   }
@@ -154,8 +157,8 @@ struct FixListScreen {
    selects nothing. That fails silently, leaving the assertion that follows to report a missing
    fix row rather than a menu that never opened.
    */
-  func selectTransition(_ name: String) {
-    let picker = app.descendant(id: "transitionPicker-initial")
+  func selectTransition(_ name: String) async throws {
+    let picker = await app.descendant(id: "transitionPicker-initial")
       .assertExists("No transition picker heading the initial segment")
     let shows = NSPredicate(format: "value == %@ OR label CONTAINS %@", name, name)
     guard !shows.evaluate(with: picker) else { return }
@@ -166,11 +169,12 @@ struct FixListScreen {
       NSPredicate(format: "identifier == %@ OR label == %@", "transitionOption-\(name)", name)
     ).firstMatch
 
-    picker.tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
-    option.assertExists("Transition \(name) is not offered").tap()
+    await picker.tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
+    await option.assertExists("Transition \(name) is not offered").tap()
 
-    XCTAssertTrue(
-      picker.waitFor(shows),
+    let tookIt = await picker.waitFor(shows)
+    try #require(
+      tookIt,
       "Choosing \(name) left the transition picker reading “\(picker.label)”"
     )
   }
@@ -182,13 +186,13 @@ struct FixListScreen {
    the approach.
    */
   @discardableResult
-  func selectCorrectionMethod(_ method: Method) -> Self {
+  func selectCorrectionMethod(_ method: Method) async -> Self {
     let picker = app.descendant(id: "correctionMethodPicker")
-    scroll(to: picker, .down, describedAs: "Correction method picker")
+    await scroll(to: picker, .down, describedAs: "Correction method picker")
 
     let option = app.descendant(id: "correctionMethodOption-\(method.rawValue)")
-    picker.tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
-    option.assertExists("\(method.rawValue) is not offered").tap()
+    await picker.tap(untilExists: option, using: XCUIElement.TapStrategy.escalating)
+    await option.assertExists("\(method.rawValue) is not offered").tap()
     return self
   }
 
@@ -196,9 +200,9 @@ struct FixListScreen {
    The section lists one transition at a time: the legs of the chosen one, and none of the legs
    flown only on the other.
    */
-  func assertListsFix(_ shown: String, butNot hidden: String) {
-    fixRow(shown).assertExists("\(shown) is not listed after choosing its transition")
-    XCTAssertFalse(fixRow(hidden).exists, "\(hidden) is still listed from the other transition")
+  func assertListsFix(_ shown: String, butNot hidden: String) async throws {
+    await fixRow(shown).assertExists("\(shown) is not listed after choosing its transition")
+    try #require(!fixRow(hidden).exists, "\(hidden) is still listed from the other transition")
   }
 
   /**
@@ -210,16 +214,16 @@ struct FixListScreen {
    added are `AXCustomContent`, which XCUITest does not expose, so a change in the correction is
    proved by the reading moving rather than by counting the values on the row.
    */
-  func reading(of identifier: String) -> String {
+  func reading(of identifier: String) async -> String {
     let row = fixRow(identifier)
-    scroll(to: row, .up, describedAs: "Fix \(identifier)")
+    await scroll(to: row, .up, describedAs: "Fix \(identifier)")
     return (row.value as? String) ?? ""
   }
 
   /// The segment said why it corrected nothing, in the footer under the legs it left alone.
   @discardableResult
-  func assertExplains(_ segment: Segment) -> Self {
-    app.descendant(id: "segmentNote-\(segment.rawValue)")
+  func assertExplains(_ segment: Segment) async -> Self {
+    await app.descendant(id: "segmentNote-\(segment.rawValue)")
       .assertExists("The \(segment.rawValue) segment gives no reason for correcting nothing")
     return self
   }
@@ -229,16 +233,15 @@ struct FixListScreen {
    into it.
    */
   @discardableResult
-  func enterMinimums(_ altitudeFt: String) -> Self {
+  func enterMinimums(_ altitudeFt: String) async throws -> Self {
     let field = minimumsField
-    scroll(to: field, .up, describedAs: "Minimums field")
-    XCTAssertEqual(
-      correctedMinimums.label,
-      Self.noCorrectedMinimums,
+    await scroll(to: field, .up, describedAs: "Minimums field")
+    try #require(
+      correctedMinimums.label == Self.noCorrectedMinimums,
       "Minimums corrected before any were entered"
     )
-    field.clearAndType(altitudeFt, app: app, doneButtonIdentifier: Self.dismissKeyboardID)
-    dismissNumberPad()
+    await field.clearAndType(altitudeFt, app: app, doneButtonIdentifier: Self.dismissKeyboardID)
+    try await dismissNumberPad()
     return self
   }
 
@@ -251,14 +254,15 @@ struct FixListScreen {
    up means the next tap lands in a field that already has focus, and typing appends to the
    value instead of replacing it — which reads as a broken field rather than an unfinished edit.
    */
-  private func dismissNumberPad() {
+  private func dismissNumberPad() async throws {
     let keyboard = app.keyboards.firstMatch
     guard keyboard.exists else { return }
 
     let done = app.buttons[Self.dismissKeyboardID]
     if done.exists, done.isHittable { done.tap() }
-    XCTAssertTrue(
-      !keyboard.exists || keyboard.waitForNonExistence(timeout: ScaledTimeouts.element),
+    let gone = await keyboard.waitUntilGone(timeout: ScaledTimeouts.element)
+    try #require(
+      gone,
       "The number pad stayed up after the key that closes it was pressed"
     )
   }
@@ -267,16 +271,14 @@ struct FixListScreen {
    The entered minimums are corrected the way every other fix is: to a value of their own,
    higher than what was entered.
    */
-  func assertCorrectsMinimums(enteredFt: String) {
+  func assertCorrectsMinimums(enteredFt: String) throws {
     let corrected = correctedMinimums
-    XCTAssertNotEqual(
-      corrected.label,
-      Self.noCorrectedMinimums,
+    try #require(
+      corrected.label != Self.noCorrectedMinimums,
       "Entered minimums were not corrected"
     )
-    XCTAssertNotEqual(
-      corrected.label.replacingOccurrences(of: ",", with: ""),
-      enteredFt,
+    try #require(
+      corrected.label.replacingOccurrences(of: ",", with: "") != enteredFt,
       "Corrected minimums match the entered value, so no correction was applied"
     )
   }
@@ -289,19 +291,18 @@ struct FixListScreen {
    Typed raw rather than through `clearAndType`, which clears the field first — the very thing
    under test here, so using it would prove nothing.
    */
-  func assertRetypingReplacesMinimums(_ altitudeFt: String) {
-    XCTAssertFalse(
-      app.keyboards.firstMatch.exists,
+  func assertRetypingReplacesMinimums(_ altitudeFt: String) async throws {
+    try #require(
+      !app.keyboards.firstMatch.exists,
       "The number pad was still up, so the field never took focus afresh and had nothing to select"
     )
 
     let field = minimumsField
     field.tap()
     field.typeText(altitudeFt)
-    app.dismissKeyboardStable(doneButtonIdentifier: Self.dismissKeyboardID)
-    XCTAssertEqual(
-      (field.value as? String)?.replacingOccurrences(of: ",", with: ""),
-      altitudeFt,
+    await app.dismissKeyboardStable(doneButtonIdentifier: Self.dismissKeyboardID)
+    try #require(
+      (field.value as? String)?.replacingOccurrences(of: ",", with: "") == altitudeFt,
       "Retyped minimums appended to the entered value instead of replacing it"
     )
   }
@@ -325,17 +326,17 @@ struct FixListScreen {
     to element: XCUIElement,
     _ direction: XCUIApplication.ScrollDirection,
     describedAs description: String
-  ) {
-    _ = element.wait(scaledSeconds: Self.renderProbeSeconds)
-    app.scrollToElement(element, direction: direction, maxSwipes: Self.maximumScrolls)
+  ) async {
+    _ = await element.wait(scaledSeconds: Self.renderProbeSeconds)
+    await app.scrollToElement(element, direction: direction, maxSwipes: Self.maximumScrolls)
     if !(element.exists && element.isHittable) {
-      app.scrollToElement(
+      await app.scrollToElement(
         element,
         direction: direction.reversed,
         maxSwipes: Self.maximumScrolls * 2
       )
     }
-    element.assertExists("\(description) not found after scrolling the approach")
+    await element.assertExists("\(description) not found after scrolling the approach")
   }
 
   /// One of the methods ENR 1.8 5.f offers, by the name the app identifies it with.

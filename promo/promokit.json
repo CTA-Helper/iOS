@@ -15,12 +15,12 @@
   },
   "takes": {
     "cold-approach": {
-      "test": "CTA HelperUITests/PreviewRecording/testRecordPreview",
+      "test": "CTA HelperUITests/PreviewRecording/recordsThePreview()",
       "device": "iPhone 18 Pro Max"
     }
   },
   "stills": {
-    "test": "CTA HelperUITests/StoreScreenshots/testCaptureStills",
+    "test": "CTA HelperUITests/StoreScreenshots/capturesTheStills()",
     "devices": [
       "iPhone 18 Pro Max",
       "iPad Pro 13-inch (M5)",

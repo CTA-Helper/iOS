@@ -48,7 +48,7 @@ bundle install
 ## Architecture
 
 Three targets: **CTA Helper**, **CTA HelperTests** (unit tests, written in Swift
-Testing), and **CTA HelperUITests** (end-to-end tests, built on
+Testing), and **CTA HelperUITests** (end-to-end tests, written in Swift Testing on
 [XCUITestKit](https://github.com/RISCfuture/XCUITestKit)).
 
 The app source is grouped by concern:

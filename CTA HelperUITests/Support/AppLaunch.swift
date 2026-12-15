@@ -1,4 +1,6 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /**
@@ -39,8 +41,8 @@ enum LaunchArgument {
    report, say.
  */
 @discardableResult
-func launchSeededApp(_ arguments: String...) -> AirportListScreen {
-  let app = launchApp([LaunchArgument.seedStore] + arguments) {
+func launchSeededApp(_ arguments: String...) async -> AirportListScreen {
+  let app = await launchApp([LaunchArgument.seedStore] + arguments) {
     $0.descendant(id: AirportListScreen.landingID)
   }
   return AirportListScreen(app: app)
@@ -53,8 +55,8 @@ func launchSeededApp(_ arguments: String...) -> AirportListScreen {
  - Parameter arguments: anything the test wants settled beyond the expired store — where the
    update is served from, say.
  */
-func launchExpiredCycleApp(_ arguments: String...) -> LoadingScreen {
-  let app = launchApp([LaunchArgument.seedStore, LaunchArgument.expiredCycle] + arguments) {
+func launchExpiredCycleApp(_ arguments: String...) async -> LoadingScreen {
+  let app = await launchApp([LaunchArgument.seedStore, LaunchArgument.expiredCycle] + arguments) {
     $0.descendant(id: LoadingScreen.landingID)
   }
   return LoadingScreen(app: app)
@@ -67,9 +69,23 @@ func launchExpiredCycleApp(_ arguments: String...) -> LoadingScreen {
  - Parameter navData: where the download is served from — ``LaunchArgument/bundledNavData`` or
    ``LaunchArgument/unreachableNavData``.
  */
-func launchFirstRunApp(navData: String) -> LoadingScreen {
-  let app = launchApp([navData]) { $0.descendant(id: LoadingScreen.landingID) }
+func launchFirstRunApp(navData: String) async -> LoadingScreen {
+  let app = await launchApp([navData]) { $0.descendant(id: LoadingScreen.landingID) }
   return LoadingScreen(app: app)
+}
+
+/**
+ The one proxy every test launches through, so a test can quit the instance a previous one left.
+
+ Every suite drives this one app, so the target must run its tests one at a time: with parallel
+ execution on, Swift Testing interleaves these main-actor tests at every `await`, each relaunching
+ and steering the app out from under the others.
+ */
+@MainActor private let sharedApp = XCUIApplication()
+
+/// Quits the app a test launched, so the next test launches against no running instance.
+func terminateApp() {
+  if sharedApp.state != .notRunning { sharedApp.terminate() }
 }
 
 /**
@@ -82,10 +98,10 @@ func launchFirstRunApp(navData: String) -> LoadingScreen {
 private func launchApp(
   _ arguments: [String],
   readyElement: (XCUIApplication) -> XCUIElement
-) -> XCUIApplication {
-  let app = XCUIApplication()
+) async -> XCUIApplication {
+  let app = sharedApp
   app.launchArguments = arguments
-  app.launchAndWaitUntilReady(readyElement: readyElement)
+  await app.launchAndWaitUntilReady(readyElement: readyElement)
   return app
 }
 
@@ -124,8 +140,8 @@ extension XCUIApplication {
    than popping the other. Geometry relative to the screen being left cannot tell the panes apart,
    since a pushed detail screen reports the whole window as its frame.
    */
-  func popNavigationStack(in pane: Pane) {
-    backButton(in: pane)
+  func popNavigationStack(in pane: Pane) async {
+    await backButton(in: pane)
       .assertExists("No back button to pop the \(pane) pane")
       .tap()
   }
@@ -134,9 +150,9 @@ extension XCUIApplication {
    The back button of `pane`: on its side of the edge between the panes where there are two, and
    the only one there is where a single stack fills the window.
    */
-  private func backButton(in pane: Pane) -> XCUIElement {
+  private func backButton(in pane: Pane) async -> XCUIElement {
     let backButtons = buttons.matching(NSPredicate(format: "identifier IN %@", Self.backButtonIDs))
-    _ = backButtons.firstMatch.wait(timeout: ScaledTimeouts.element)
+    _ = await backButtons.firstMatch.wait(timeout: ScaledTimeouts.element)
     let onScreen = backButtons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
 
     guard let edge = paneEdge else { return onScreen.first ?? backButtons.firstMatch }

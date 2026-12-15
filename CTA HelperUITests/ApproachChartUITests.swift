@@ -1,4 +1,4 @@
-import XCTest
+import Testing
 import XCUITestKit
 
 /**
@@ -8,11 +8,8 @@ import XCUITestKit
  screen exists to make — that the column over the plate carries the same corrections the fix
  list computed — and the promise the app makes about having no network.
  */
-nonisolated final class ApproachChartUITests: XCTestCase {
-  override func setUp() {
-    continueAfterFailure = false
-  }
-
+@MainActor
+struct `Approach chart` {
   /**
    The overlay shows the fix list's own corrections, over the plate.
 
@@ -21,21 +18,22 @@ nonisolated final class ApproachChartUITests: XCTestCase {
    — and would still be wrong if it showed published values, or values from another transition,
    or the correction for a temperature the pilot has since moved off.
    */
-  @MainActor
-  func testLaysTheFixListsCorrectionsOverThePlate() {
-    let fixes = launchSeededApp(LaunchArgument.bundledCharts)
+  @Test
+  func `lays the fix list's corrections over the plate`() async throws {
+    defer { terminateApp() }
+    let fixes = await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
 
-    fixes.reportColdTemperature()
-    fixes.assertCorrectsCodedFixes()
-    let onTheFixList = fixes.reading(of: "CHARL")
+    await fixes.reportColdTemperature()
+    try await fixes.assertCorrectsCodedFixes()
+    let onTheFixList = await fixes.reading(of: "CHARL")
 
-    let chart = fixes.openChart().assertIsShowing()
+    let chart = await fixes.openChart().assertIsShowing()
 
-    XCTAssertEqual(
-      chart.reading(of: "CHARL"),
-      onTheFixList,
+    let onTheChart = await chart.reading(of: "CHARL")
+    try #require(
+      onTheChart == onTheFixList,
       "The overlay reads out a different correction for CHARL than the fix list does"
     )
   }
@@ -49,39 +47,40 @@ nonisolated final class ApproachChartUITests: XCTestCase {
    METAR, or the typed minimums being blanked, the moment the plate is dismissed — leaving the
    pilot looking at a correction for a temperature they never reported.
    */
-  @MainActor
-  func testKeepsWhatThePilotSetAfterTheChartIsDismissed() {
-    let fixes = launchSeededApp(LaunchArgument.bundledCharts)
+  @Test
+  func `keeps what the pilot set after the chart is dismissed`() async throws {
+    defer { terminateApp() }
+    let fixes = await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
 
-    fixes.reportColdTemperature()
-    fixes.assertCorrectsCodedFixes()
-    fixes.enterMinimums("4520")
+    await fixes.reportColdTemperature()
+    try await fixes.assertCorrectsCodedFixes()
+    try await fixes.enterMinimums("4520")
 
-    let correctionBefore = fixes.reading(of: "CHARL")
-    let minimumsBefore = fixes.correctedMinimumsLabel
+    let correctionBefore = await fixes.reading(of: "CHARL")
+    let minimumsBefore = await fixes.correctedMinimumsLabel
 
-    let backOnTheFixList = fixes.openChart().assertIsShowing().goBack()
-    backOnTheFixList.assertIsShowing("RNAV (GPS) Y RWY 12")
+    let backOnTheFixList = await fixes.openChart().assertIsShowing().goBack()
+    await backOnTheFixList.assertIsShowing("RNAV (GPS) Y RWY 12")
 
-    XCTAssertEqual(
-      backOnTheFixList.reading(of: "CHARL"),
-      correctionBefore,
-      "CHARL is corrected differently after the plate was dismissed, so the reported "
-        + "temperature did not survive the trip"
+    let correctionAfter = await backOnTheFixList.reading(of: "CHARL")
+    try #require(
+      correctionAfter == correctionBefore,
+      "CHARL is corrected differently after the plate was dismissed, so the reported temperature did not survive the trip"
     )
-    XCTAssertEqual(
-      backOnTheFixList.correctedMinimumsLabel,
-      minimumsBefore,
+    let minimumsAfter = await backOnTheFixList.correctedMinimumsLabel
+    try #require(
+      minimumsAfter == minimumsBefore,
       "Dismissing the plate cleared the minimums the pilot had entered"
     )
   }
 
   /// A plate is dense, so whatever the panel covers has to be reachable.
-  @MainActor
-  func testTheAltitudesCanBeHiddenToUncoverThePlate() {
-    launchSeededApp(LaunchArgument.bundledCharts)
+  @Test
+  func `hides the altitudes to uncover the plate`() async {
+    defer { terminateApp() }
+    await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
       .openChart()
@@ -97,9 +96,10 @@ nonisolated final class ApproachChartUITests: XCTestCase {
    can be dropped rather than queued, so this covers the summary staying as well as arriving.
    The plates are paced because a run that finishes at once never reaches that overlap.
    */
-  @MainActor
-  func testReportsWhatADownloadFetched() {
-    launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.pacedCharts)
+  @Test
+  func `reports what a download fetched`() async throws {
+    defer { terminateApp() }
+    try await launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.pacedCharts)
       .openAirport("KMSO")
       .downloadCharts()
       .assertReportsWhatItFetched()
@@ -111,11 +111,12 @@ nonisolated final class ApproachChartUITests: XCTestCase {
    A run with nothing to fetch finishes with nothing to report, so the control would take the
    pilot through a confirmation and then appear to do nothing at all.
    */
-  @MainActor
-  func testStopsOfferingTheDownloadOnceThePlatesAreThere() {
-    let approaches = launchSeededApp(LaunchArgument.bundledCharts).openAirport("KMSO")
-    approaches.downloadCharts().assertReportsWhatItFetched()
-    approaches.assertChartsNeedNoDownload()
+  @Test
+  func `stops offering the download once the plates are there`() async throws {
+    defer { terminateApp() }
+    let approaches = await launchSeededApp(LaunchArgument.bundledCharts).openAirport("KMSO")
+    try await approaches.downloadCharts().assertReportsWhatItFetched()
+    try await approaches.assertChartsNeedNoDownload()
   }
 
   /**
@@ -125,17 +126,19 @@ nonisolated final class ApproachChartUITests: XCTestCase {
    This is the promise the whole chart cache exists to keep: a control that looked the same
    whether or not it could produce a chart would be making one the app cannot honor.
    */
-  @MainActor
-  func testSaysAChartIsNotDownloadedBeforeItIsTapped() {
-    let fixes = launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.offline)
+  @Test
+  func `says a chart is not downloaded before it is tapped`() async throws {
+    defer { terminateApp() }
+    let fixes = await launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.offline)
       .openAirport("KMSO")
       .openApproach("R12-Y")
 
-    XCTAssertTrue(
-      fixes.chartButtonLabel().contains("Not Downloaded"),
-      "The chart button gives no sign it has no chart to open: “\(fixes.chartButtonLabel())”"
+    let chartButtonLabel = await fixes.chartButtonLabel()
+    try #require(
+      chartButtonLabel.contains("Not Downloaded"),
+      "The chart button gives no sign it has no chart to open: “\(chartButtonLabel)”"
     )
 
-    fixes.openChart().assertExplainsWhyThereIsNoChart()
+    await fixes.openChart().assertExplainsWhyThereIsNoChart()
   }
 }

@@ -1,10 +1,12 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUIPromoKit
 
 /**
  Captures the stills `promo/storyboard.json` sets as App Store screenshots and cuts the creative
  assets from, walking the app's showcase screens against the same seeded, offline store the flow
- tests use. `promokit stills` runs it; anywhere else, the test skips.
+ tests use. `promokit stills` runs it; anywhere else, the suite is skipped.
 
  These are not assertion tests. Every `assert…` below is there to synchronise a capture with the
  screen it means to photograph — a shot taken mid-push or before a correction has been computed
@@ -16,23 +18,23 @@ import XCUIPromoKit
  button" is ambiguous; each chapter runs forwards from its own launch, so one flow serves every
  layout.
  */
-nonisolated final class StoreScreenshots: XCTestCase {
-  @MainActor
-  override func setUp() async throws {
-    continueAfterFailure = false
-    try XCTSkipUnless(
-      ProcessInfo.processInfo.environment[PromoStill.directoryVariable] != nil,
-      "Only `promokit stills` captures the App Store stills."
-    )
+@MainActor
+@Suite("Store screenshots")
+struct StoreScreenshots {
+  init() throws {
+    if ProcessInfo.processInfo.environment[PromoStill.directoryVariable] == nil {
+      try Test.cancel("Only `promokit stills` captures the App Store stills.")
+    }
   }
 
-  @MainActor
-  func testCaptureStills() throws {
-    try captureApproachPlate()
-    try captureCorrectedApproach()
-    try captureApproachList()
-    try captureAirportPicker()
-    try captureSettings()
+  @Test("captures the stills")
+  func capturesTheStills() async throws {
+    defer { terminateApp() }
+    try await captureApproachPlate()
+    try await captureCorrectedApproach()
+    try await captureApproachList()
+    try await captureAirportPicker()
+    try await captureSettings()
   }
 
   /**
@@ -43,35 +45,32 @@ nonisolated final class StoreScreenshots: XCTestCase {
    "UI TEST PLATE" on a blank page, which is not something to publish on a product page. So this is
    the one capture that touches the network, and it fails rather than photographing a placeholder.
    */
-  @MainActor
-  private func captureApproachPlate() throws {
-    let fixes = launchSeededApp(LaunchArgument.coldWeather)
+  private func captureApproachPlate() async throws {
+    let fixes = await launchSeededApp(LaunchArgument.coldWeather)
       .openAirport("KMSO")
       .openApproach("R12-Y")
 
-    fixes.assertCorrectsCodedFixes()
-    fixes.openChart().assertIsShowing()
+    try await fixes.assertCorrectsCodedFixes()
+    await fixes.openChart().assertIsShowing()
     try capture(.chart)
   }
 
   /// The corrected approach the app exists for, fix by fix.
-  @MainActor
-  private func captureCorrectedApproach() throws {
-    let fixes = launchSeededApp(LaunchArgument.coldWeather)
+  private func captureCorrectedApproach() async throws {
+    let fixes = await launchSeededApp(LaunchArgument.coldWeather)
       .openAirport("KMSO")
       .openApproach("R12-Y")
 
-    fixes.assertCorrectsCodedFixes()
+    try await fixes.assertCorrectsCodedFixes()
     try capture(.corrections)
   }
 
   /// An airport's approaches, grouped by the runway they serve.
-  @MainActor
-  private func captureApproachList() throws {
-    let airports = launchSeededApp()
+  private func captureApproachList() async throws {
+    let airports = await launchSeededApp()
     guard !airports.isBesideDetailPane else { return }
 
-    airports
+    await airports
       .openAirport("KMSO")
       .assertListsApproach("R12-Y")
     try capture(.approaches)
@@ -83,32 +82,29 @@ nonisolated final class StoreScreenshots: XCTestCase {
    KSFO is starred first so the list has more than the one airport the store seeds a favorite
    with, which is what makes it read as a picker rather than as an empty screen.
    */
-  @MainActor
-  private func captureAirportPicker() throws {
-    let airports = launchSeededApp()
+  private func captureAirportPicker() async throws {
+    let airports = await launchSeededApp()
     guard !airports.isBesideDetailPane else { return }
 
-    airports
+    await airports
       .selectTab(.search)
       .search(for: "KSFO")
       .assertListsAirport("KSFO")
       .toggleFavorite("KSFO")
       .dismissKeyboard()
 
-    airports.selectTab(.favorites).assertListsAirport("KMSO").assertListsAirport("KSFO")
+    await airports.selectTab(.favorites).assertListsAirport("KMSO").assertListsAirport("KSFO")
     try capture(.airports)
   }
 
   /// The correction preferences ENR 1.8 leaves to the operator.
-  @MainActor
-  private func captureSettings() throws {
-    launchSeededApp().openSettings().assertIsShowing()
+  private func captureSettings() async throws {
+    await launchSeededApp().openSettings().assertIsShowing()
     try capture(.settings)
   }
 
-  @MainActor
   private func capture(_ shot: Shot) throws {
-    try PromoStill.capture(shot.rawValue, in: self)
+    try PromoStill.capture(shot.rawValue)
   }
 
   /**

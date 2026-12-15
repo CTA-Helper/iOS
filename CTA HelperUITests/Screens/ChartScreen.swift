@@ -1,4 +1,5 @@
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /// The approach plate, with the corrected altitudes laid over it.
@@ -11,12 +12,12 @@ struct ChartScreen {
 
   /// The plate finished downloading and drew, with its overlay beside it.
   @discardableResult
-  func assertIsShowing() -> Self {
-    plate.assertExists(
+  func assertIsShowing() async -> Self {
+    await plate.assertExists(
       "The approach plate never drew",
       timeout: ScaledTimeouts.slowElement
     )
-    overlay.assertExists("The plate drew with no corrected altitudes over it")
+    await overlay.assertExists("The plate drew with no corrected altitudes over it")
     return self
   }
 
@@ -26,15 +27,15 @@ struct ChartScreen {
    The chart pushes onto the same stack the weather screen does — the trailing pane's own on
    iPad — so there is always something to pop, on both layouts.
    */
-  func goBack() -> FixListScreen {
-    app.popNavigationStack(in: .trailing)
+  func goBack() async -> FixListScreen {
+    await app.popNavigationStack(in: .trailing)
     return FixListScreen(app: app)
   }
 
   /// The screen said why it has no plate, rather than drawing nothing.
   @discardableResult
-  func assertExplainsWhyThereIsNoChart() -> Self {
-    app.descendant(id: "chartUnavailable")
+  func assertExplainsWhyThereIsNoChart() async -> Self {
+    await app.descendant(id: "chartUnavailable")
       .assertExists("The chart screen neither drew a plate nor said why it could not")
     return self
   }
@@ -46,9 +47,9 @@ struct ChartScreen {
    accessibility value, so comparing the two is what proves the column over the plate is showing
    the correction the fix list computed rather than a number of its own.
    */
-  func reading(of fix: String) -> String {
+  func reading(of fix: String) async -> String {
     let line = app.descendant(id: "overlayLine-\(fix)")
-    line.assertExists("\(fix) is not listed in the corrected altitude overlay")
+    await line.assertExists("\(fix) is not listed in the corrected altitude overlay")
     return (line.value as? String) ?? ""
   }
 
@@ -59,15 +60,15 @@ struct ChartScreen {
    same place whether the panel is showing or not and this presses it twice.
    */
   @discardableResult
-  func assertAltitudesCanBeHidden() -> Self {
-    let toggle = app.descendant(id: "correctedAltitudesToggle")
+  func assertAltitudesCanBeHidden() async -> Self {
+    let toggle = await app.descendant(id: "correctedAltitudesToggle")
       .assertExists("The chart offers no way to get the altitudes off the plate")
 
     toggle.tap()
-    overlay.assertHidden("The altitudes are still covering the plate after being hidden")
+    await overlay.assertHidden("The altitudes are still covering the plate after being hidden")
 
     toggle.tap()
-    overlay.assertExists("The altitudes did not come back")
+    await overlay.assertExists("The altitudes did not come back")
     return self
   }
 }

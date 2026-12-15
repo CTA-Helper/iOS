@@ -10,7 +10,7 @@
 - Push both panes off the same `Airport?` / `Approach?` selection bindings
   via `.navigationDestination(item:)`, keeping `AirportList` and
   `ApproachListView` plain `List(selection:)`. Guarded by
-  `testWeatherPushesOverTheFixListWithoutUnsettlingTheStack`.
+  `pushes the weather over the fix list without unsettling the stack` (`Approach correction flow`).
 - Keep what the pilot has set or opened above that branch. Everything beneath
   it is rebuilt whenever the size class flips — every time iPhone Duo opens or
   closes — so `@State` there is lost mid-flow. The selections, the airport tab

@@ -1,4 +1,5 @@
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 /**
@@ -30,8 +31,8 @@ struct AirportListScreen {
   }
 
   @discardableResult
-  func selectTab(_ tab: Tab) -> Self {
-    app.descendant(id: "airportTab-\(tab.rawValue)")
+  func selectTab(_ tab: Tab) async -> Self {
+    await app.descendant(id: "airportTab-\(tab.rawValue)")
       .assertExists("No \(tab.rawValue) tab in the picker")
       .tap()
     return self
@@ -39,8 +40,8 @@ struct AirportListScreen {
 
   /// Type into the Search tab's field. Results arrive debounced, so nothing waits here.
   @discardableResult
-  func search(for query: String) -> Self {
-    let field = searchField()
+  func search(for query: String) async -> Self {
+    let field = await searchField()
     field.tap()
     field.typeText(query)
     return self
@@ -50,33 +51,33 @@ struct AirportListScreen {
    The Search tab's field. In a window too short to show it outright — iPhone Duo's outer display —
    the system minimizes it to a toolbar button, which expands it.
    */
-  private func searchField() -> XCUIElement {
+  private func searchField() async -> XCUIElement {
     let field = app.searchFields.firstMatch
     let minimized = app.toolbars.buttons["Search"]
-    if !field.wait(timeout: ScaledTimeouts.short), minimized.exists {
+    if await !field.wait(timeout: ScaledTimeouts.short), minimized.exists {
       minimized.tap()
     }
-    return field.assertExists("No search field on the Search tab")
+    return await field.assertExists("No search field on the Search tab")
   }
 
   /// Put the soft keyboard away, so it neither covers the list nor swallows the next tap.
   @discardableResult
-  func dismissKeyboard() -> Self {
-    app.dismissKeyboardStable()
+  func dismissKeyboard() async -> Self {
+    await app.dismissKeyboardStable()
     return self
   }
 
   @discardableResult
-  func openAirport(_ identifier: String) -> ApproachListScreen {
-    airportRow(identifier)
+  func openAirport(_ identifier: String) async -> ApproachListScreen {
+    await airportRow(identifier)
       .assertExists("Airport \(identifier) not found")
       .tap()
     return ApproachListScreen(app: app)
   }
 
-  func openSettings() -> SettingsScreen {
+  func openSettings() async -> SettingsScreen {
     let settings = SettingsScreen(app: app)
-    app.descendant(id: "settingsButton")
+    await app.descendant(id: "settingsButton")
       .assertExists("No way through to Settings")
       .tap(untilExists: settings.landing, using: XCUIElement.TapStrategy.escalating)
     return settings
@@ -84,16 +85,19 @@ struct AirportListScreen {
 
   /// Tap an airport's star, favoriting it or dropping it from the favorites.
   @discardableResult
-  func toggleFavorite(_ identifier: String) -> Self {
-    app.descendant(id: "favoriteButton-\(identifier)")
+  func toggleFavorite(_ identifier: String) async -> Self {
+    await app.descendant(id: "favoriteButton-\(identifier)")
       .assertExists("No favorite star on \(identifier)'s row")
       .tap()
     return self
   }
 
   @discardableResult
-  func assertListsAirport(_ identifier: String) -> Self {
-    airportRow(identifier).assertExists("\(identifier) is not listed", timeout: Self.searchTimeout)
+  func assertListsAirport(_ identifier: String) async -> Self {
+    await airportRow(identifier).assertExists(
+      "\(identifier) is not listed",
+      timeout: Self.searchTimeout
+    )
     return self
   }
 
@@ -102,15 +106,17 @@ struct AirportListScreen {
    way cannot read as one that left the airport out.
    */
   @discardableResult
-  func assertDoesNotListAirport(_ identifier: String) -> Self {
-    airportRow(identifier).assertNeverAppears("\(identifier) is listed where it should not be")
+  func assertDoesNotListAirport(_ identifier: String) async -> Self {
+    await airportRow(identifier).assertNeverAppears(
+      "\(identifier) is listed where it should not be"
+    )
     return self
   }
 
   /// The Nearest tab's account of itself where the pilot has refused location.
   @discardableResult
-  func assertExplainsLocationIsOff() -> Self {
-    app.descendant(id: "locationOffNotice")
+  func assertExplainsLocationIsOff() async -> Self {
+    await app.descendant(id: "locationOffNotice")
       .assertExists("Nearest offers no explanation with location refused")
     return self
   }

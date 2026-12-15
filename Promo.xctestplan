@@ -24,10 +24,6 @@
   },
   "testTargets" : [
     {
-      "selectedTests" : [
-        "PreviewRecording",
-        "StoreScreenshots"
-      ],
       "target" : {
         "containerPath" : "container:CTA Helper.xcodeproj",
         "identifier" : "013A15303011372B00025551",
