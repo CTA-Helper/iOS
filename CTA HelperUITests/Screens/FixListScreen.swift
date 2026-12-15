@@ -120,6 +120,22 @@ struct FixListScreen {
     await reportTemperature(atNormalizedPosition: 0.25)
   }
 
+  /**
+   Wait for the reported temperature to read `celsius`, which is how a test that needs one exact
+   temperature gets it: the slider cannot be dragged to a given degree, only near one, so the
+   temperature is filled from the weather the test is served instead.
+   */
+  @discardableResult
+  func assertReportsTemperature(celsius: Int) async throws -> Self {
+    let slider = await temperatureSlider.assertExists("Temperature slider not found")
+    let reads = await slider.waitFor(NSPredicate(format: "value == %@", String(celsius)))
+    try #require(
+      reads,
+      "The reported temperature reads \(slider.value ?? "nothing"), not \(celsius) °C"
+    )
+    return self
+  }
+
   /// Drag the temperature slider to `position` of its −50…+10 °C range.
   @discardableResult
   func reportTemperature(atNormalizedPosition position: CGFloat) async -> Self {

@@ -74,10 +74,13 @@ arguments as app settings. `Support/AppLaunch.swift` names them.
   the `Approach correction flow` suite's `corrects an approach from the airport list` asserts against, and what draws the
   airport list's badge in the state the marketing screenshots show. Move it
   below the restriction and both stop holding.
-- `-uiTestWeatherCold` serves −31 °C instead, for a capture that has to land on
+- `-uiTestWeatherCold` serves −31 °C instead, for anything that has to land on
   one exact temperature: a dragged slider stops a few degrees either side of
   where it aims, and nothing in XCUITest can step it. The plate and fix list
-  screenshots use it, because the creative assets quote their corrections.
+  screenshots use it, because the creative assets quote their corrections, and
+  so does the rounding test, whose two conventions agree a few degrees colder.
+  `FixListScreen.assertReportsTemperature(celsius:)` waits for the reading to
+  fill before anything is corrected against it.
 - Wait for a row before swiping toward it. A row the list has not drawn yet is
   not a row below the fold, and a scroll aimed at one goes straight past it —
   `FixListScreen.scroll(to:_:describedAs:)` probes first for that reason, then
@@ -154,8 +157,9 @@ itself and blamed the correction engine.
 ## Assertions
 
 - Don't assert a rounding convention changes a correction without checking the
-  raw value isn't a multiple of 100 — both conventions agree there.
-  `Correction settings` enters 4,000 ft for that reason.
+  raw value isn't within 10 ft below a multiple of 100 — both conventions round
+  the DA/MDA up to the same value there. `Correction settings` enters 4,000 ft
+  at −31 °C for that reason.
 - Don't reach for `clearAndType` in `assertRetypingReplacesMinimums`. It clears
   the field first, which is the behaviour that test exists to prove, so it would
   pass whatever the field did.

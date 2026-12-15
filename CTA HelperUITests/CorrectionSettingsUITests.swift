@@ -13,18 +13,26 @@ struct `Correction settings` {
   /**
    The DA/MDA the seeded approach is corrected from.
 
-   Chosen so the two rounding conventions part company: 794 ft above the field, the raw
-   correction lands near 180 ft across the whole cold end of the slider — which rounds to the
-   nearest 10 ft one way and up to the next 100 ft the other. A DA/MDA whose raw correction
-   happened to be a multiple of 100 would round identically and prove nothing.
+   Chosen so the two rounding conventions part company: 794 ft above the field at
+   ``coldWeatherC``, the raw correction is 151 ft — which rounds up to 160 ft one way and to
+   200 ft the other. A raw correction within 10 ft below a multiple of 100 would round
+   identically and prove nothing.
    */
   private static let enteredMinimumsFt = "4000"
+
+  /**
+   The temperature ``LaunchArgument/coldWeather`` reports, which the rounding test corrects at.
+
+   A dragged slider stops a few degrees either side of where it aims, and at −41 °C the raw
+   correction is 192 ft, which both conventions round to 200 ft.
+   */
+  private static let coldWeatherC = -31
 
   /// The final segment is never rounded down, but how far up it goes is the pilot's to choose.
   @Test
   func `changes the corrected minimums with the rounding convention`() async throws {
     defer { terminateApp() }
-    let airports = await launchSeededApp()
+    let airports = await launchSeededApp(LaunchArgument.coldWeather)
 
     try await airports.openSettings().selectRounding(.nearestHundred).close()
     let toNearestHundred = try await correctedMinimums(from: airports)
@@ -114,9 +122,16 @@ struct `Correction settings` {
     try await settings.openAbout().assertNamesItsVersion().goBack().close()
   }
 
-  /// Correct the seeded approach with the settings as they stand, and report the DA/MDA it gives.
+  /**
+   Correct the seeded approach at the cold weather's temperature with the settings as they stand,
+   and report the DA/MDA it gives.
+   */
   private func correctedMinimums(from airports: AirportListScreen) async throws -> String {
-    let fixes = await openSeededApproach(from: airports)
+    let fixes =
+      try await airports
+      .openAirport("KMSO")
+      .openApproach("R12-Y")
+      .assertReportsTemperature(celsius: Self.coldWeatherC)
     try await fixes.enterMinimums(Self.enteredMinimumsFt)
     let corrected = await fixes.correctedMinimumsLabel
     await leave(fixes)
