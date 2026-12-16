@@ -211,8 +211,9 @@ by the same ids, so renaming a shot means renaming it there too.
 preview` records, renders and checks it. `promo/storyboard.json` cuts the
 scenes the take files with `PromoTake`, and outside `promokit record` the test
 is cancelled in its `init()` before the app launches, which reports as skipped.
-`promokit` selects it with `-only-testing`; the plans carry no test selection,
-because plan-level identifiers do not resolve Swift Testing suites.
+`Promo.xctestplan` selects the capture suites by their `.promo` tag, because
+plan-level identifiers do not resolve Swift Testing suites, and `promokit`
+narrows that set with `-only-testing`.
 
 - It deliberately holds where every other test races: the holds are what a
   viewer reads. Don't reuse them in a flow test.

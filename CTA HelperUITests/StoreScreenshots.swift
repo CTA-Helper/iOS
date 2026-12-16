@@ -20,7 +20,7 @@ import XCUIPromoKit
  layout.
  */
 @MainActor
-@Suite("Store screenshots", .terminatesApp)
+@Suite("Store screenshots", .terminatesApp, .tags(.promo))
 struct StoreScreenshots {
   init() throws {
     if ProcessInfo.processInfo.environment[PromoStill.directoryVariable] == nil {

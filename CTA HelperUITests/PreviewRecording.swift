@@ -16,7 +16,7 @@ import XCUIPromoKit
  the recording never shows it loading.
  */
 @MainActor
-@Suite("Preview recording", .terminatesApp)
+@Suite("Preview recording", .terminatesApp, .tags(.promo))
 struct PreviewRecording {
   /// How long before an action first changes the screen the take keeps of it.
   private static let tapLanding: TimeInterval = 0.3

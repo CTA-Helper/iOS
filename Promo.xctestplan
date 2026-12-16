@@ -28,6 +28,13 @@
         "containerPath" : "container:CTA Helper.xcodeproj",
         "identifier" : "013A15303011372B00025551",
         "name" : "CTA HelperUITests"
+      },
+      "selectedTags" : {
+        "includeXCTests" : false,
+        "mode" : "or",
+        "tags" : [
+          ".promo"
+        ]
       }
     }
   ],
