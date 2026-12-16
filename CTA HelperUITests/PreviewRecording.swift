@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XCUITestKit
 import XCUIAutomation
 import XCUIPromoKit
 
@@ -15,7 +16,7 @@ import XCUIPromoKit
  the recording never shows it loading.
  */
 @MainActor
-@Suite("Preview recording")
+@Suite("Preview recording", .terminatesApp)
 struct PreviewRecording {
   /// How long before an action first changes the screen the take keeps of it.
   private static let tapLanding: TimeInterval = 0.3
@@ -57,7 +58,6 @@ struct PreviewRecording {
 
   @Test("records the preview")
   func recordsThePreview() async throws {
-    defer { terminateApp() }
     let airports = await launchSeededApp()
     let take = try PromoTake(app: airports.app, tapLanding: Self.tapLanding)
     await setUpOpeningShot(from: airports)

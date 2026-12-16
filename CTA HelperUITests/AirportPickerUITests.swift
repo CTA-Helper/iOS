@@ -1,4 +1,5 @@
 import Testing
+import XCUITestKit
 
 /**
  The four ways an approach plate is reached: the airports the pilot has starred, the ones they
@@ -8,11 +9,11 @@ import Testing
  in — so each is driven to the point of opening an airport rather than merely rendering one.
  */
 @MainActor
+@Suite(.terminatesApp)
 struct `Airport picker` {
   /// Search reaches an airport that was never starred — the only way to a cold field far away.
   @Test
   func `searches for an airport by identifier`() async {
-    defer { terminateApp() }
     let airports = await launchSeededApp()
       .selectTab(.search)
       .search(for: "KSFO")
@@ -26,7 +27,6 @@ struct `Airport picker` {
   /// A query too short to search on leaves the prompt standing rather than listing everything.
   @Test
   func `waits for enough of a query to search on`() async {
-    defer { terminateApp() }
     await launchSeededApp()
       .selectTab(.search)
       .search(for: "K")
@@ -37,7 +37,6 @@ struct `Airport picker` {
   /// Opening an airport files it under Recents, which is what makes the tab worth having.
   @Test
   func `records an opened airport as recent`() async {
-    defer { terminateApp() }
     let airports = await launchSeededApp()
 
     await airports.selectTab(.recents).assertDoesNotListAirport("KMSO")
@@ -50,7 +49,6 @@ struct `Airport picker` {
   /// Starring an airport puts it on the Favorites tab, and clearing the star takes it off again.
   @Test
   func `adds a favorited airport to favorites`() async {
-    defer { terminateApp() }
     let airports = await launchSeededApp()
 
     await airports.selectTab(.favorites).assertDoesNotListAirport("KSFO")
@@ -72,7 +70,6 @@ struct `Airport picker` {
    */
   @Test
   func `lists the airports around the device`() async {
-    defer { terminateApp() }
     let airports = await launchSeededApp(LaunchArgument.authorizedLocation).selectTab(.nearest)
 
     await airports.assertListsAirport("KMSO")
@@ -84,7 +81,6 @@ struct `Airport picker` {
   /// Refused location, the tab says why it is empty rather than reading as an airport-free world.
   @Test
   func `explains an empty nearest tab without location`() async {
-    defer { terminateApp() }
     await launchSeededApp(LaunchArgument.deniedLocation)
       .selectTab(.nearest)
       .assertExplainsLocationIsOff()

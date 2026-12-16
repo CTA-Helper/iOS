@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XCUITestKit
 import XCUIAutomation
 import XCUIPromoKit
 
@@ -19,7 +20,7 @@ import XCUIPromoKit
  layout.
  */
 @MainActor
-@Suite("Store screenshots")
+@Suite("Store screenshots", .terminatesApp)
 struct StoreScreenshots {
   init() throws {
     if ProcessInfo.processInfo.environment[PromoStill.directoryVariable] == nil {
@@ -29,7 +30,6 @@ struct StoreScreenshots {
 
   @Test("captures the stills")
   func capturesTheStills() async throws {
-    defer { terminateApp() }
     try await captureApproachPlate()
     try await captureCorrectedApproach()
     try await captureApproachList()

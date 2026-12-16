@@ -1,4 +1,5 @@
 import Testing
+import XCUITestKit
 
 /**
  The screen that stands between the pilot and their data, driven end to end: an app with an empty
@@ -6,11 +7,11 @@ import Testing
  before it replaces it.
  */
 @MainActor
+@Suite(.terminatesApp)
 struct `First run` {
   /// The download the app cannot start without, and the approaches it makes reachable.
   @Test
   func `downloads and imports navigation data`() async throws {
-    defer { terminateApp() }
     let airports = await launchFirstRunApp(navData: LaunchArgument.bundledNavData)
       .assertOffersTheDownload()
       .startDownload()
@@ -42,7 +43,6 @@ struct `First run` {
    */
   @Test
   func `reports a failed download`() async throws {
-    defer { terminateApp() }
     try await launchFirstRunApp(navData: LaunchArgument.unreachableNavData)
       .assertOffersTheDownload()
       .startDownload()
@@ -57,7 +57,6 @@ struct `First run` {
    */
   @Test
   func `defers an expired cycle onto the stored data`() async {
-    defer { terminateApp() }
     await launchExpiredCycleApp()
       .assertOffersToUpdate()
       .deferUpdate()
@@ -71,7 +70,6 @@ struct `First run` {
    */
   @Test
   func `replaces an expired cycle with the downloaded one`() async throws {
-    defer { terminateApp() }
     try await launchExpiredCycleApp(LaunchArgument.bundledNavData)
       .assertOffersToUpdate()
       .startDownload()

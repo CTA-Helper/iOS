@@ -9,6 +9,7 @@ import XCUITestKit
  list computed — and the promise the app makes about having no network.
  */
 @MainActor
+@Suite(.terminatesApp)
 struct `Approach chart` {
   /**
    The overlay shows the fix list's own corrections, over the plate.
@@ -20,7 +21,6 @@ struct `Approach chart` {
    */
   @Test
   func `lays the fix list's corrections over the plate`() async throws {
-    defer { terminateApp() }
     let fixes = await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
@@ -49,7 +49,6 @@ struct `Approach chart` {
    */
   @Test
   func `keeps what the pilot set after the chart is dismissed`() async throws {
-    defer { terminateApp() }
     let fixes = await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
@@ -79,7 +78,6 @@ struct `Approach chart` {
   /// A plate is dense, so whatever the panel covers has to be reachable.
   @Test
   func `hides the altitudes to uncover the plate`() async {
-    defer { terminateApp() }
     await launchSeededApp(LaunchArgument.bundledCharts)
       .openAirport("KMSO")
       .openApproach("R12-Y")
@@ -98,7 +96,6 @@ struct `Approach chart` {
    */
   @Test
   func `reports what a download fetched`() async throws {
-    defer { terminateApp() }
     try await launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.pacedCharts)
       .openAirport("KMSO")
       .downloadCharts()
@@ -113,7 +110,6 @@ struct `Approach chart` {
    */
   @Test
   func `stops offering the download once the plates are there`() async throws {
-    defer { terminateApp() }
     let approaches = await launchSeededApp(LaunchArgument.bundledCharts).openAirport("KMSO")
     try await approaches.downloadCharts().assertReportsWhatItFetched()
     try await approaches.assertChartsNeedNoDownload()
@@ -128,7 +124,6 @@ struct `Approach chart` {
    */
   @Test
   func `says a chart is not downloaded before it is tapped`() async throws {
-    defer { terminateApp() }
     let fixes = await launchSeededApp(LaunchArgument.bundledCharts, LaunchArgument.offline)
       .openAirport("KMSO")
       .openApproach("R12-Y")

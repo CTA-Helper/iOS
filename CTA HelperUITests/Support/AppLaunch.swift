@@ -75,18 +75,13 @@ func launchFirstRunApp(navData: String) async -> LoadingScreen {
 }
 
 /**
- The one proxy every test launches through, so a test can quit the instance a previous one left.
+ The one proxy every test launches through.
 
  Every suite drives this one app, so the target must run its tests one at a time: with parallel
  execution on, Swift Testing interleaves these main-actor tests at every `await`, each relaunching
  and steering the app out from under the others.
  */
 @MainActor private let sharedApp = XCUIApplication()
-
-/// Quits the app a test launched, so the next test launches against no running instance.
-func terminateApp() {
-  if sharedApp.state != .notRunning { sharedApp.terminate() }
-}
 
 /**
  Launch and wait for the first screen to be queryable.

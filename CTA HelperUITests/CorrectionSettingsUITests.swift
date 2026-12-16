@@ -1,4 +1,5 @@
 import Testing
+import XCUITestKit
 
 /**
  The preferences that decide what the correction comes to, driven the only way that proves they
@@ -9,6 +10,7 @@ import Testing
  only on the plate.
  */
 @MainActor
+@Suite(.terminatesApp)
 struct `Correction settings` {
   /**
    The DA/MDA the seeded approach is corrected from.
@@ -31,7 +33,6 @@ struct `Correction settings` {
   /// The final segment is never rounded down, but how far up it goes is the pilot's to choose.
   @Test
   func `changes the corrected minimums with the rounding convention`() async throws {
-    defer { terminateApp() }
     let airports = await launchSeededApp(LaunchArgument.coldWeather)
 
     try await airports.openSettings().selectRounding(.nearestHundred).close()
@@ -58,7 +59,6 @@ struct `Correction settings` {
    */
   @Test
   func `changes a correction above the table with extrapolation`() async throws {
-    defer { terminateApp() }
     let airports = await launchSeededApp()
 
     let capped = try await correctedAltitude(
@@ -87,7 +87,6 @@ struct `Correction settings` {
    */
   @Test
   func `lets the correction method decide which segments are corrected`() async throws {
-    defer { terminateApp() }
     let fixes = await launchSeededApp()
       .openAirport("KMSO")
       .openApproach("R12-Y")
@@ -116,7 +115,6 @@ struct `Correction settings` {
   /// The advisory-use disclaimer and the build the pilot is flying are both reachable.
   @Test
   func `names the app version in About`() async throws {
-    defer { terminateApp() }
     let settings = await launchSeededApp().openSettings().assertIsShowing()
 
     try await settings.openAbout().assertNamesItsVersion().goBack().close()

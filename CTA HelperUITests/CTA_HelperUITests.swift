@@ -1,4 +1,5 @@
 import Testing
+import XCUITestKit
 import XCUIAutomation
 
 /**
@@ -7,10 +8,10 @@ import XCUIAutomation
  whichever transition of the initial segment the pilot selects.
  */
 @MainActor
+@Suite(.terminatesApp)
 struct `Approach correction flow` {
   @Test
   func `corrects an approach from the airport list`() async throws {
-    defer { terminateApp() }
     let fixes = await launchSeededApp()
       .openAirport("KMSO")
       .openApproach("R12-Y")
@@ -45,7 +46,6 @@ struct `Approach correction flow` {
    */
   @Test
   func `pushes the weather over the fix list without unsettling the stack`() async throws {
-    defer { terminateApp() }
     let approaches = await launchSeededApp().openAirport("KMSO")
     let fixes = await approaches.openApproach("R12-Y")
 
