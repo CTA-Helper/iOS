@@ -36,6 +36,12 @@ struct CTA_HelperApp: App {
     )
   #endif
 
+  /// Whether the app asks for the declared age range: not under a UI test or in a unit-test host.
+  private static var requestsAgeRange: Bool {
+    !UITestConfiguration.isRunning
+      && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+  }
+
   /// The weather source: the live one, or under UI tests a loader serving a fixed observation.
   let metarLoader: METARLoader?
   /**
@@ -79,6 +85,7 @@ struct CTA_HelperApp: App {
           )
           .modelContainer(modelContainer)
           .id(navDataGeneration)
+          .requestsAgeRangeOnce(isEnabled: Self.requestsAgeRange)
         } else {
           StoreUnavailableView()
         }

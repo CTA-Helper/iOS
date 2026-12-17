@@ -54,4 +54,6 @@ extension SettingsKey {
    charges waits for an unmetered one unless this allows otherwise.
    */
   static let allowsBackgroundMeteredDownloads = "allowsBackgroundMeteredDownloads"
+  /// Whether the system has been asked for the declared age range (`Bool`); default `false`.
+  static let ageRangeRequested = "ageRangeRequested"
 }
